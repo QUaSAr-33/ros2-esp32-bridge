@@ -14,6 +14,13 @@
 #define WIFI_MAX_RETRIES    10
 
 // -----------------------------------------------------------------------------
+// Plug-and-Play Hardware Discovery & Device Identity
+// -----------------------------------------------------------------------------
+#define DEVICE_ID             "esp32_imu_01"
+#define DISCOVERY_UDP_PORT    18889
+#define DISCOVERY_LOCAL_PORT  18890
+
+// -----------------------------------------------------------------------------
 // micro-ROS Agent
 // -----------------------------------------------------------------------------
 #define AGENT_IP            "192.168.1.100"   // Replace with host IP
@@ -46,6 +53,7 @@
 #define STACK_IMU_PUBLISHER     4096
 #define STACK_GPIO_SUBSCRIBER   2048
 #define STACK_RECONNECT         4096
+#define STACK_DEVICE_DESC       4096
 
 // -----------------------------------------------------------------------------
 // Reconnection Backoff

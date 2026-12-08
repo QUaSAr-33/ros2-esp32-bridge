@@ -1,0 +1,21 @@
+hardware_discovery:
+  ros__parameters:
+    sim_mode: true
+    discovery_udp_port: 18889
+    scan_interval_s: 1.5
+    device_timeout_s: 6.0
+    virtual_devices_json: '[{"device_id":"esp32_imu_01","board":"ESP32-WROOM-32","mac":"24:6F:28:A1:01:01","firmware":"1.2.0","peripherals":["imu_i2c","gpio"]},{"device_id":"esp32_rover_02","board":"ESP32-S3-DevKit","mac":"34:85:18:B2:02:02","firmware":"1.2.0","peripherals":["pwm_motors","encoders","adc","gpio"]}]'
+
+driver_manager:
+  ros__parameters:
+    override_pins_json: '{}'
+
+imu_monitor:
+  ros__parameters:
+    expected_hz: 50.0
+    window_sec: 2.0
+
+gpio_commander:
+  ros__parameters:
+    auto_test: true
+    toggle_period_s: 1.0

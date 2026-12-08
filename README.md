@@ -1,139 +1,73 @@
 # ROS2 ESP32 Bridge
 
-A production-quality development kit for connecting ESP32 microcontrollers
-to ROS2 using micro-ROS over WiFi (UDP transport).
+Plug-and-play ROS 2 Jazzy bridge and ESP-IDF firmware framework for discovering ESP32 microcontrollers, identifying hardware peripherals, selecting drivers automatically, validating & applying GPIO pinouts, dynamically generating ROS 2 topics, and exchanging bidirectional telemetry and actuator commands over WiFi/UDP or USB Serial.
 
 ---
 
-## What This Is
+## Core Capabilities
 
-This repository provides everything needed to integrate an ESP32 into a ROS2
-system correctly: firmware, ROS2 workspace, Docker agent setup, and complete
-documentation including architecture decision records.
-
-It is designed so that any engineer with an ESP32-WROOM-32 and a Linux machine
-can go from zero to a working ROS2 topic in under 30 minutes.
-
----
-
-## What Problem This Solves
-
-micro-ROS documentation is fragmented, version-sensitive, and rarely covers
-the full path from ESP-IDF setup to verified topic publishing. Most existing
-examples omit the agent setup, break on current toolchains, or demonstrate
-only trivial functionality.
-
-This project provides a complete, tested reference implementation with
-architectural decisions explicitly documented.
-
----
-
-## Tested On
-
-| Component        | Version                        |
-|------------------|-------------------------------|
-| Hardware         | ESP32-WROOM-32 Dev Module      |
-| ESP-IDF          | v5.2.x                         |
-| micro-ROS        | Jazzy (main branch)            |
-| ROS2             | Jazzy Jalisco                  |
-| Host OS          | Ubuntu 24.04 / Pop!_OS 22.04   |
-| Docker           | 25.x                           |
-
----
-
-## Quick Start
-
-Full setup instructions: [docs/Setup.md](docs/Setup.md)
-
-```bash
-# 1. Clone
-git clone https://github.com/YOUR_USERNAME/ros2-esp32-bridge
-cd ros2-esp32-bridge
-
-# 2. Start the micro-ROS agent (host side)
-cd docker && docker compose up -d
-
-# 3. Flash the firmware (see docs/Setup.md for ESP-IDF setup)
-cd firmware && idf.py build flash monitor
-```
-
----
-
-## Architecture
-
-System overview: [docs/Architecture.md](docs/Architecture.md)
-
-Key design decisions:
-- [Transport layer: UDP over WiFi](docs/Transport.md)
-- [FreeRTOS task structure](docs/FreeRTOS.md)
-- [Reconnection strategy](docs/Reconnection.md)
-- [Memory management](docs/Memory.md)
+1. **Hardware Discovery (`hardware_discovery`)**
+   - Scans `/dev/ttyUSB*`, `/dev/ttyACM*`, and Linux `sysfs` USB `VID:PID` descriptors using `WHOAMI\n` serial probing alongside a non-blocking UDP beacon listener (`18889`) receiving `HELLO` packets.
+   - Emits `/bridge/discovered_devices`, `/bridge/device_events` (`CONNECTED`/`DISCONNECTED`), and exposes `/bridge/rediscover` (`std_srvs/Trigger`).
+   - When `sim_mode:=true`, spawns virtual ESP32 endpoints (`esp32_imu_01`, `esp32_rover_02`) over real localhost UDP sockets executing the identical handshake and data protocol.
+2. **Device Identification & Automatic Driver Selection (`driver_manager`, `device_profiles.yaml`)**
+   - Matches reported board keywords, USB VID:PID signatures, and peripherals against `config/device_profiles.yaml` (`esp32_imu_pod`, `esp32_mobile_base`, `esp32_generic_io`) to select `ImuSensorDriver`, `DiffDriveDriver`, `PwmServoDriver`, `AdcBankDriver`, and `GpioBankDriver`.
+3. **Pin & Peripheral Configuration (`device_registry.py`, `driver_manager`)**
+   - Validates GPIO assignments against ESP32 SPI flash (`6..11`), boot-strapping (`0, 12, 15`), input-only output misuse (`34..36, 39`), and pin collisions.
+   - Sends `CFG_PINS` payloads down to each board and awaits `CFG_ACK`; supports live pin updates via `/bridge/pin_config_cmd` and publishes `/bridge/active_drivers`.
+4. **Dynamic ROS 2 Topic Generation & Bidirectional I/O (`dynamic_interface`)**
+   - Dynamically creates and cleans up per-device namespaced topics at runtime (`/<device_id>/imu/data`, `/<device_id>/odom`, `/<device_id>/adc/values`, `/<device_id>/gpio/{command,state}`, `/<device_id>/cmd_vel`, `/<device_id>/pwm/command`, plus legacy aliases) and lists them on `/bridge/generated_interfaces`.
+   - Routes real-time sensor streams (`DATA_IMU`, `DATA_ODOM`, `DATA_ADC`, `DATA_GPIO`) to ROS 2 and actuator commands (`CMD_GPIO`, `CMD_VEL`, `CMD_PWM`) back to ESP32 endpoints.
+5. **Bridge Diagnostics (`bridge_diagnostics`)**
+   - Monitors IMU stream frequency (`/diagnostics/imu_stats`), GPIO command/echo round-trip (`/diagnostics/gpio_loopback`), and overall bridge health (`/diagnostics`, `/bridge/status`).
 
 ---
 
 ## Repository Structure
 
-ros2-esp32-bridge/
-
-├── firmware/               # ESP32 firmware (ESP-IDF)
-
+```text
+ROS2_ESP32_Bridge/
+├── firmware/                    # ESP32 ESP-IDF v5.2.x firmware
 │   └── main/
-
-│       ├── config.hpp           # Central configuration
-
-│       ├── wifi_manager         # WiFi connection and events
-
-│       ├── micro_ros_node       # micro-ROS agent session
-
-│       ├── imu_publisher        # IMU topic publisher
-
-│       ├── gpio_subscriber      # GPIO command subscriber
-
-│       └── reconnect_manager    # Reconnection logic
-
-├── ros2_ws/                # ROS2 workspace
-
+│       ├── app_main.cpp         # FreeRTOS task orchestrator
+│       ├── config.hpp           # WiFi, agent IP/port, device ID, GPIO defaults
+│       ├── device_descriptor.*  # UDP HELLO beacons, WHOAMI & runtime CFG_PINS handler
+│       ├── wifi_manager.*       # WiFi STA lifecycle & events
+│       ├── micro_ros_node.*     # micro-ROS session & executor
+│       ├── imu_publisher.*      # IMU topic publisher task
+│       ├── gpio_subscriber.*    # GPIO output command task
+│       └── reconnect_manager.*  # Exponential-backoff reconnect supervisor
+├── ros2_ws/
 │   └── src/
-
-│       ├── bridge_bringup       # Launch files and config
-
-│       └── bridge_diagnostics   # Verification nodes
-
-├── docker/                 # micro-ROS agent container
-
-├── docs/                   # Architecture and setup documentation
-
-└── applications/           # Complete application examples
-
-├── imu_demo/
-
-├── gpio_demo/
-
-└── combined_demo/
-
+│       ├── bridge_bringup/      # hardware_discovery, driver_manager, dynamic_interface & configs
+│       └── bridge_diagnostics/  # imu_monitor, gpio_commander, bridge_health
+├── docker/                      # micro-ROS agent Docker Compose setup
+├── docs/                        # Architecture, Transport, FreeRTOS, Networking & Setup docs
+└── applications/                # Application usage notes (imu_demo, gpio_demo, combined_demo)
+```
 
 ---
 
-## Roadmap
+## Build & Run
 
-| Version | Features                                          | Status      |
-|---------|---------------------------------------------------|-------------|
-| V1      | WiFi, micro-ROS UDP, simulated IMU, GPIO, Docker  | In progress |
-| V1.1    | MPU6050 hardware IMU support                      | Planned     |
-| V1.2    | Parameters, diagnostics, watchdog                 | Planned     |
-| V2      | OTA updates, web configuration                    | Planned     |
-| V3      | Motor control, encoders, differential drive       | Planned     |
-| V4      | Camera, computer vision, autonomous robot base    | Planned     |
+```bash
+cd ros2_ws
+source /opt/ros/jazzy/setup.bash
+colcon build
+source install/setup.bash
 
-Full roadmap: [docs/Roadmap.md](docs/Roadmap.md)
+# Simulation mode (spawns virtual ESP32 UDP devices & tests all 6 bridge stages)
+ros2 launch bridge_bringup bridge.launch.py sim_mode:=true
 
----
+# Real hardware discovery mode (scans /dev/ttyUSB*, /dev/ttyACM*, and UDP port 18889)
+ros2 launch bridge_bringup bridge.launch.py sim_mode:=false
 
-## Contributing
+# Dynamic runtime pin override example
+ros2 topic pub --once /bridge/pin_config_cmd std_msgs/msg/String \
+  '{data: "{\"device_id\":\"esp32_imu_01\",\"pins\":{\"led_gpio\":4}}"}'
+```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
----
+For flashing real `ESP32-WROOM-32` hardware via ESP-IDF and launching the optional micro-ROS Docker agent, see [docs/Setup.md](docs/Setup.md).
 
 ## License
 

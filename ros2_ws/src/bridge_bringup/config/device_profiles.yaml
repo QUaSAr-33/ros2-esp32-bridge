@@ -1,0 +1,74 @@
+profiles:
+  esp32_imu_pod:
+    match:
+      board_keywords: ["esp32-wroom", "esp32", "imu"]
+      required_peripherals: ["imu_i2c"]
+      usb_vid_pids: ["10c4:ea60", "1a86:7523"]
+    drivers:
+      - ImuSensorDriver
+      - GpioBankDriver
+    default_pins:
+      i2c_sda: 21
+      i2c_scl: 22
+      led_gpio: 2
+      status_btn: 4
+    peripheral_config:
+      i2c_freq_hz: 400000
+      i2c_addr: "0x68"
+      imu_rate_hz: 50.0
+      frame_id: imu_link
+    interfaces:
+      - {suffix: "imu/data", msg_type: "sensor_msgs/msg/Imu", direction: "device_to_ros", driver: "ImuSensorDriver", legacy_alias: "/imu/data"}
+      - {suffix: "gpio/command", msg_type: "std_msgs/msg/Bool", direction: "ros_to_device", driver: "GpioBankDriver", legacy_alias: "/gpio/command"}
+      - {suffix: "gpio/state", msg_type: "std_msgs/msg/Bool", direction: "device_to_ros", driver: "GpioBankDriver", legacy_alias: "/gpio/state"}
+
+  esp32_mobile_base:
+    match:
+      board_keywords: ["esp32-s3", "esp32", "rover", "drive"]
+      required_peripherals: ["pwm_motors", "encoders"]
+      usb_vid_pids: ["303a:1001", "10c4:ea60"]
+    drivers:
+      - DiffDriveDriver
+      - PwmServoDriver
+      - AdcBankDriver
+      - GpioBankDriver
+    default_pins:
+      pwm_left: 25
+      dir_left: 26
+      pwm_right: 32
+      dir_right: 33
+      enc_left_a: 34
+      enc_right_a: 35
+      servo_pan: 18
+      adc_battery: 36
+      led_gpio: 2
+    peripheral_config:
+      pwm_freq_hz: 20000
+      wheel_radius_m: 0.055
+      wheelbase_m: 0.22
+      adc_atten_db: 11
+    interfaces:
+      - {suffix: "cmd_vel", msg_type: "geometry_msgs/msg/Twist", direction: "ros_to_device", driver: "DiffDriveDriver"}
+      - {suffix: "odom", msg_type: "nav_msgs/msg/Odometry", direction: "device_to_ros", driver: "DiffDriveDriver"}
+      - {suffix: "pwm/command", msg_type: "std_msgs/msg/Float32MultiArray", direction: "ros_to_device", driver: "PwmServoDriver"}
+      - {suffix: "adc/values", msg_type: "std_msgs/msg/Float32MultiArray", direction: "device_to_ros", driver: "AdcBankDriver"}
+      - {suffix: "gpio/command", msg_type: "std_msgs/msg/Bool", direction: "ros_to_device", driver: "GpioBankDriver"}
+      - {suffix: "gpio/state", msg_type: "std_msgs/msg/Bool", direction: "device_to_ros", driver: "GpioBankDriver"}
+
+  esp32_generic_io:
+    match:
+      board_keywords: ["esp32"]
+      required_peripherals: []
+      usb_vid_pids: ["10c4:ea60", "1a86:7523", "303a:1001"]
+    drivers:
+      - GpioBankDriver
+      - AdcBankDriver
+    default_pins:
+      led_gpio: 2
+      adc_0: 34
+    peripheral_config:
+      adc_atten_db: 11
+    interfaces:
+      - {suffix: "gpio/command", msg_type: "std_msgs/msg/Bool", direction: "ros_to_device", driver: "GpioBankDriver", legacy_alias: "/gpio/command"}
+      - {suffix: "gpio/state", msg_type: "std_msgs/msg/Bool", direction: "device_to_ros", driver: "GpioBankDriver", legacy_alias: "/gpio/state"}
+      - {suffix: "adc/values", msg_type: "std_msgs/msg/Float32MultiArray", direction: "device_to_ros", driver: "AdcBankDriver"}
